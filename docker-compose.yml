@@ -1,0 +1,84 @@
+version: '3'
+
+services:
+  mongodb:
+    image: mongo
+    container_name: commune-mongodb
+    volumes:
+      - ./mongodb/data:/data/db
+    ports:
+      - "27017:27017"
+    networks:
+      - commune-network
+
+  auth-service:
+    build: 
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: commune-auth-service
+    ports:
+      - "3001:3001"
+    depends_on:
+      - mongodb
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/commune
+      - JWT_SECRET=my_secret_key_for_development_only_please_change_in_production
+      - NODE_ENV=development
+      - PORT=3001
+    networks:
+      - commune-network
+
+  data-service:
+    build:
+      context: ./data-service
+      dockerfile: Dockerfile
+    container_name: commune-data-service
+    ports:
+      - "3002:3002"
+    depends_on:
+      - mongodb
+      - auth-service
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/commune
+      - AUTH_SERVICE_URL=http://auth-service:3001
+      - NODE_ENV=development
+      - PORT=3002
+    networks:
+      - commune-network
+
+  import-service:
+    build:
+      context: ./import-service
+      dockerfile: Dockerfile
+    container_name: commune-import-service
+    volumes:
+      - ./csv files:/app/csv-files
+    depends_on:
+      - mongodb
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/commune
+      - NODE_ENV=development
+      - CSV_DIRECTORY=/app/csv-files
+    networks:
+      - commune-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: commune-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - auth-service
+      - data-service
+    environment:
+      - REACT_APP_AUTH_API_URL=http://localhost:3001
+      - REACT_APP_DATA_API_URL=http://localhost:3002
+      - NODE_ENV=development
+    networks:
+      - commune-network
+
+networks:
+  commune-network:
+    driver: bridge 
